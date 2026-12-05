@@ -283,3 +283,11 @@ test("tmf tiers: null falls back to the committed snapshot and says so", () => {
   assert.equal(data.source.to_block, committed.source.to_block);
   assert.equal(data.run, undefined, "the snapshot carries no run");
 });
+
+test('tmf kicks: attribution decimal strings survive the API parser', async () => {
+  const body={kicks:[{ts:'2026-09-10T12:00:00Z',usds_total:'6000',usds_buyback:'3300',usds_to_stakers:'2700',sky_bought:'55000',
+    usds_for_sky_rewards:'2700',usds_for_burn:'600',usds_buyback_unattributed:'0',sky_for_rewards:'45000',sky_for_burn:'10000',sky_unattributed:'0'}]};
+  const rows=await withFetch(async()=>new Response(JSON.stringify(body),{status:200}),()=>fetchTmfKicks(new Date('2026-09-10T00:00:00Z')));
+  assert.equal(rows[0].usds_for_sky_rewards,2700);
+  assert.equal(rows[0].sky_for_burn,10000);
+});
