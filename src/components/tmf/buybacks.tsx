@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpRightIcon, CaretDownIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, CaretDownIcon, DownloadSimpleIcon, WarningIcon } from "@phosphor-icons/react";
 
 import {
   ChartContainer,
@@ -27,6 +27,8 @@ import {
 } from "@/lib/format";
 import { explorerUrl, txUrl } from "@/lib/links";
 import { paths } from "@/lib/routes";
+import { downloadCsv, filteredFilename } from "@/lib/csv";
+import { spendingColumns, spendingValues, spendingCsv } from "@/lib/tmf/export";
 import { buybackSplit, fillGaps, isOvertakenNote } from "@/lib/tmf/domain";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -668,54 +670,39 @@ function PeriodTable({
   granularity: TmfGranularity;
   burnsAvailable: boolean;
 }) {
-  // Gap filling means the row count is now a span, not a count of events.
-  const hasUnattributed = rows.some(r => buybackSplit(r).usds_buyback_unattributed > 0);
-  const active = rows.filter((r) => r.kicks > 0 || r.burn_events > 0).length;
+  const values = rows.map(row => spendingValues(row, burnsAvailable));
   return (
     <Panel
-      title="By period"
-      hint="Newest first. Periods with no kick and no burn are shown as zero rather than skipped, so the series reads continuously."
-      description={`${rows.length} ${GRANULARITY_LABEL[granularity].toLowerCase()} periods · ${active} with activity`}
+      title="Spending, rewards & burns"
+      hint="Splits are shares of actual period spending, not configured parameters. SKY allocated for burning is separate from SKY actually burned."
+      description={`${rows.length} ${GRANULARITY_LABEL[granularity].toLowerCase()} periods · newest first · splits reflect actual spending`}
+      footer="Allocated SKY and actual burns can occur in different periods. CSV exports unrounded values; unavailable values are blank."
+      action={<ActionButton disabled={rows.length === 0} onClick={() => downloadCsv(
+        filteredFilename("tmf-spending", { granularity, from: rows.at(-1)?.period ?? "", to: rows[0]?.period ?? "" }),
+        spendingCsv(rows, burnsAvailable),
+      )}>Export to CSV<DownloadSimpleIcon className="size-3.5" /></ActionButton>}
       flush
     >
       <DataTable>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <Th>Period</Th>
-            <Th numeric>Kicks</Th>
-            <Th numeric>{LABELS.usds_for_sky_rewards}</Th>
-            <Th numeric>{LABELS.usds_for_burn}</Th>
-            {hasUnattributed && <Th numeric>{LABELS.usds_buyback_unattributed}</Th>}
-            <Th numeric>{LABELS.usds_to_stakers}</Th>
-            <Th numeric>{LABELS.usds_total}</Th>
-            <Th numeric>{LABELS.sky_bought}</Th>
-            <Th numeric>{LABELS.sky_avg_price}</Th>
-            <Th numeric>{LABELS.sky_burn_protocol}</Th>
+            <Th rowSpan={2} scope="col">Period</Th>
+            <Th colSpan={5} scope="colgroup">Spending (USDS)</Th>
+            <Th colSpan={4} scope="colgroup">Share of spending (%)</Th>
+            <Th colSpan={5} scope="colgroup">SKY amounts</Th>
+          </TableRow>
+          <TableRow className="hover:bg-transparent">
+            {spendingColumns.map(column => <Th numeric scope="col" key={column.csv}>{column.label}</Th>)}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((r) => (
-            <TableRow key={r.period}>
-              <Td className="font-mono text-xs">{r.period}</Td>
-              {/* A period with burns but no kicks has nothing to count, price
-                  or time — a dash, because 0 would read as a figure. */}
-              <Td numeric>{r.kicks === 0 ? <Dash /> : formatTokens(r.kicks)}</Td>
-              <Td numeric>{formatTokens(buybackSplit(r).usds_for_sky_rewards)}</Td>
-              <Td numeric>{formatTokens(buybackSplit(r).usds_for_burn)}</Td>
-              {hasUnattributed && <Td numeric>{formatTokens(buybackSplit(r).usds_buyback_unattributed)}</Td>}
-              <Td numeric className={cn(r.usds_to_stakers === 0 && "text-muted-foreground")}>
-                {r.usds_to_stakers === 0 ? <Dash /> : formatTokens(r.usds_to_stakers)}
-              </Td>
-              <Td numeric className="font-medium">
-                {formatTokens(r.usds_total)}
-              </Td>
-              <Td numeric>{formatTokens(r.sky_bought)}</Td>
-              <Td numeric>{formatPrice6(r.sky_avg_price)}</Td>
-              <Td numeric className={cn(r.sky_burn_engine === 0 && "text-muted-foreground")}>
-                {!burnsAvailable ? "Unavailable" : formatTokens(r.sky_burn_engine)}
-              </Td>
-            </TableRow>
-          ))}
+          {rows.map((row, i) => <TableRow key={row.period}>
+            <Td className="font-mono text-xs">{row.period}</Td>
+            {values[i].map((value, j) => <Td numeric key={spendingColumns[j].csv}>
+              {value === null ? (spendingColumns[j].percent ? <Dash /> : "Unavailable")
+                : spendingColumns[j].percent ? `${value.toFixed(2)}%` : formatTokens(value)}
+            </Td>)}
+          </TableRow>)}
         </TableBody>
       </DataTable>
     </Panel>
