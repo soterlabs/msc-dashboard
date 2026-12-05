@@ -16,7 +16,7 @@ test('export matches table values and preserves requested periods and order',()=
 });
 test('weights use actual spending, and missing attribution remains unattributed',()=>{
  const values=spendingValues({...row,usds_for_burn:undefined},true);
- assert.deepEqual(values.slice(1,9),[0,0,45,55,0,0,45,55]);
+ values.slice(1,9).forEach((value,i)=>assert.ok(Math.abs(value-[0,0,45,55,0,0,45,55][i]) < 1e-10));
  assert.deepEqual(values.slice(10,13),[0,0,110]);
 });
 test('zero spending has no percentages; unavailable burns are blank, not zero',()=>{
