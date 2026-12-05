@@ -182,3 +182,24 @@ test("aggregateKicks: bounds the window by first and last kick", () => {
   assert.equal(row.first_ts, "2026-09-11T01:00:00Z");
   assert.equal(row.last_ts, "2026-09-11T05:00:00Z");
 });
+
+test('attribution: sum API fields across changing regimes without reapplying percentages', () => {
+  const row = aggregateKicks([
+    kick('2026-09-11T01:00:00Z', {sky_bought: 55000, usds_for_sky_rewards:2700,usds_for_burn:600,usds_buyback_unattributed:0,sky_for_rewards:45000,sky_for_burn:10000,sky_unattributed:0}),
+    kick('2026-09-11T02:00:00Z', {usds_buyback:4200,usds_to_stakers:1800,sky_bought:70000,usds_for_sky_rewards:3600,usds_for_burn:600,usds_buyback_unattributed:0,sky_for_rewards:60000,sky_for_burn:10000,sky_unattributed:0}),
+  ], '2026-09-11');
+  assert.equal(row.usds_for_sky_rewards,6300);
+  assert.equal(row.usds_for_burn,1200);
+  assert.equal(row.sky_for_rewards,105000);
+  assert.equal(row.sky_for_burn,20000);
+  assert.equal(row.sky_burn_engine,0);
+});
+
+test('attribution: missing or non-conserving API splits preserve buybacks as unattributed', () => {
+  for (const extra of [{}, {usds_for_sky_rewards:999,usds_for_burn:600,usds_buyback_unattributed:0,sky_for_rewards:40000,sky_for_burn:10000,sky_unattributed:0}]) {
+    const row=aggregateKicks([kick('2026-09-11T01:00:00Z',extra)],'day');
+    assert.equal(row.usds_buyback_unattributed,3300);
+    assert.equal(row.sky_unattributed,50000);
+    assert.equal(row.usds_for_burn,0);
+  }
+});

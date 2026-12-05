@@ -5,7 +5,7 @@
  * without rendering: turning per-kick rows into daily aggregates, and putting
  * back the periods the published document leaves out.
  */
-import type { TmfGranularity, TmfKick, TmfPeriod, TmfBurn } from "./types";
+import type { TmfAttribution, TmfGranularity, TmfKick, TmfPeriod, TmfBurn } from "./types";
 
 /**
  * Whether a published note has been overtaken by the data it describes.
@@ -28,11 +28,29 @@ export function isOvertakenNote(note: string, skyBurnEngine: number): boolean {
   );
 }
 
+export const ATTRIBUTION_FIELDS = [
+  "usds_for_sky_rewards", "usds_for_burn", "usds_buyback_unattributed",
+  "sky_for_rewards", "sky_for_burn", "sky_unattributed",
+] as const;
+
+/** Keep missing/invalid attribution visible; never infer policy in the browser. */
+export function buybackSplit(row: TmfAttribution & { usds_buyback: number; sky_bought: number }): Required<TmfAttribution> {
+  const valid = ATTRIBUTION_FIELDS.every(k => typeof row[k] === "number" && Number.isFinite(row[k]) && row[k]! >= 0);
+  if (valid &&
+      Math.abs(row.usds_for_sky_rewards! + row.usds_for_burn! + row.usds_buyback_unattributed! - row.usds_buyback) <= 0.031 &&
+      Math.abs(row.sky_for_rewards! + row.sky_for_burn! + row.sky_unattributed! - row.sky_bought) <= 0.031) {
+    return Object.fromEntries(ATTRIBUTION_FIELDS.map(k => [k, row[k]])) as Required<TmfAttribution>;
+  }
+  return { usds_for_sky_rewards: 0, usds_for_burn: 0, usds_buyback_unattributed: row.usds_buyback,
+    sky_for_rewards: 0, sky_for_burn: 0, sky_unattributed: row.sky_bought };
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** An empty period — the shape a gap takes. */
 function zeroPeriod(period: string): TmfPeriod {
   return {
+    ...Object.fromEntries(ATTRIBUTION_FIELDS.map(k => [k, 0])),
     period,
     kicks: 0,
     usds_buyback: 0,
@@ -63,7 +81,10 @@ export function aggregateKicks(kicks: TmfKick[], period: string): TmfPeriod {
     row.usds_to_stakers += k.usds_to_stakers;
     row.usds_total += k.usds_total;
     row.sky_bought += k.sky_bought;
+    const split = buybackSplit(k);
+    for (const field of ATTRIBUTION_FIELDS) row[field] = (row[field] ?? 0) + split[field];
   }
+  for (const field of ATTRIBUTION_FIELDS) row[field] = round2(row[field] ?? 0);
   row.usds_buyback = round2(row.usds_buyback);
   row.usds_to_stakers = round2(row.usds_to_stakers);
   row.usds_total = round2(row.usds_total);

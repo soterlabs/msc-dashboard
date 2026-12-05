@@ -16,6 +16,7 @@
  * the committed snapshot, which is what keeps an offline build — and an API
  * outage — from taking the page down.
  */
+import { ATTRIBUTION_FIELDS } from "./domain.ts";
 import { validateTmf } from "../dataset-schema.ts";
 import { TMF_DAILY_WINDOW_DAYS, type TmfDataset, type TmfBurn, type TmfKick } from "./types.ts";
 
@@ -144,6 +145,10 @@ export async function fetchTmfKicks(since: Date): Promise<TmfKick[] | null> {
     const kicks: TmfKick[] = [];
     for (const k of body.kicks) {
       const row = {
+        ...Object.fromEntries(ATTRIBUTION_FIELDS.flatMap(field => {
+          const value = amount(k?.[field]);
+          return value === null ? [] : [[field, value]];
+        })),
         ts: typeof k?.ts === "string" ? k.ts : "",
         usds_total: amount(k?.usds_total),
         usds_buyback: amount(k?.usds_buyback),
