@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { InfoIcon } from "@phosphor-icons/react";
+import { InfoIcon, LinkIcon } from "@phosphor-icons/react";
 
 import { Badge } from "@/components/ui/badge";
 import { ChartTooltipContent } from "@/components/ui/chart";
@@ -155,13 +155,24 @@ export interface StatRowItem {
   color?: string;
 }
 
+/** Native fragment links support copying a card URL without wrapping its controls. */
+function CardHeadingLink({ id, children }: { id?: string; children: React.ReactNode }) {
+  return id ? (
+    <a href={`#${id}`} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+      {children}<LinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+    </a>
+  ) : children;
+}
+
 export function StatCard({
+  id,
   label,
   value,
   unit,
   note,
   rows,
 }: {
+  id?: string;
   label: React.ReactNode;
   value: React.ReactNode;
   unit?: string;
@@ -174,9 +185,9 @@ export function StatCard({
   rows?: StatRowItem[];
 }) {
   return (
-    <Card className="@container/card">
+    <Card id={id} className={cn("@container/card", id && "scroll-mt-24")}>
       <CardHeader>
-        <CardDescription>{label}</CardDescription>
+        <CardDescription><CardHeadingLink id={id}>{label}</CardHeadingLink></CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums @[16rem]/card:text-3xl">
           {value}
           {unit ? (
@@ -221,6 +232,7 @@ export function StatCard({
  * text needs it.
  */
 export function Panel({
+  id,
   title,
   description,
   hint,
@@ -231,6 +243,7 @@ export function Panel({
   contentClassName,
   children,
 }: {
+  id?: string;
   title?: React.ReactNode;
   description?: React.ReactNode;
   hint?: string;
@@ -242,7 +255,7 @@ export function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <Card className={className}>
+    <Card id={id} className={cn(className, id && "scroll-mt-24")}>
       {title || description || action ? (
         <CardHeader
           className={cn(
@@ -252,7 +265,7 @@ export function Panel({
         >
           {title ? (
             <CardTitle className="flex items-center gap-1.5">
-              {title}
+              <CardHeadingLink id={id}>{title}</CardHeadingLink>
               {hint ? <Hint label={hint} /> : null}
             </CardTitle>
           ) : null}
