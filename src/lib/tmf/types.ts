@@ -37,7 +37,17 @@ export interface TmfSource {
  * and timestamps — there was no trade to price, which is not the same as a
  * price of zero, and the view renders those as "—".
  */
-export interface TmfPeriod {
+/** Intended use of purchases, not executed rewards/burns. Optional on older snapshots. */
+export interface TmfAttribution {
+  usds_for_sky_rewards?: number;
+  usds_for_burn?: number;
+  usds_buyback_unattributed?: number;
+  sky_for_rewards?: number;
+  sky_for_burn?: number;
+  sky_unattributed?: number;
+}
+
+export interface TmfPeriod extends TmfAttribution {
   period: string;
   kicks: number;
   /** USDS the Splitter sent to the Flapper to buy SKY. */
@@ -74,7 +84,7 @@ export interface TmfPeriod {
 }
 
 /** The most recent Splitter kick, with the levers in force when it ran. */
-export interface TmfLatestKick {
+export interface TmfLatestKick extends TmfAttribution {
   ts: string;
   block: number;
   tx: string;
@@ -131,7 +141,7 @@ export interface TmfBurn {
   kind: "engine" | "supply_correction" | "third_party";
 }
 
-export interface TmfKick {
+export interface TmfKick extends TmfAttribution {
   ts: string;
   usds_total: number;
   usds_buyback: number;

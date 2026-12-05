@@ -27,7 +27,7 @@ import {
 } from "@/lib/format";
 import { explorerUrl, txUrl } from "@/lib/links";
 import { paths } from "@/lib/routes";
-import { fillGaps, isOvertakenNote } from "@/lib/tmf/domain";
+import { buybackSplit, fillGaps, isOvertakenNote } from "@/lib/tmf/domain";
 import { Badge } from "@/components/ui/badge";
 import {
   TMF_DAILY_WINDOW_DAYS,
@@ -67,11 +67,14 @@ import {
  */
 const LABELS = {
   usds_buyback: "Sky buyback (USDS)",
-  usds_to_stakers: "USDS returned to stakers",
-  usds_total: "Buyback + dividends",
+  usds_to_stakers: "USDS rewards funding",
+  usds_total: "Total engine spending",
+  usds_for_sky_rewards: "SKY rewards purchases (USDS)",
+  usds_for_burn: "Burn purchases (USDS)",
+  usds_buyback_unattributed: "Buybacks — split unavailable",
   sky_bought: "SKY bought",
   sky_avg_price: "Avg price (USDS/SKY)",
-  sky_burn_protocol: "SKY burned",
+  sky_burn_protocol: "SKY actually burned",
 };
 
 /**
@@ -139,10 +142,22 @@ const GRANULARITY_LABEL: Record<TmfGranularity, string> = {
 };
 
 const chartConfig = {
-  usds_buyback: { label: LABELS.usds_buyback, color: "var(--chart-4)" },
+  usds_for_sky_rewards: { label: LABELS.usds_for_sky_rewards, color: "var(--chart-4)" },
+  usds_for_burn: { label: LABELS.usds_for_burn, color: "var(--chart-1)" },
+  usds_buyback_unattributed: { label: LABELS.usds_buyback_unattributed, color: "var(--muted-foreground)" },
   usds_to_stakers: { label: LABELS.usds_to_stakers, color: "var(--chart-2)" },
   sky_burn_protocol: { label: LABELS.sky_burn_protocol, color: "var(--destructive)" },
 } satisfies ChartConfig;
+
+function spendingRows(row: TmfPeriod) {
+  const split = buybackSplit(row);
+  return [
+    { label: LABELS.usds_for_sky_rewards, value: formatTokens(split.usds_for_sky_rewards), unit: "USDS", color: "var(--chart-4)" },
+    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", color: "var(--chart-1)" },
+    { label: LABELS.usds_to_stakers, value: formatTokens(row.usds_to_stakers), unit: "USDS", color: "var(--chart-2)" },
+    ...(split.usds_buyback_unattributed > 0 ? [{ label: LABELS.usds_buyback_unattributed, value: formatTokens(split.usds_buyback_unattributed), unit: "USDS", color: "var(--muted-foreground)" }] : []),
+  ];
+}
 
 export function Buybacks({
   granularity,
@@ -164,7 +179,7 @@ export function Buybacks({
 }) {
   const tmf = useTmf();
   const router = useRouter();
-  const { totals, latest_kick: latest, source: sourceMeta, definitions } = tmf;
+  const { totals, latest_kick: latest, source: sourceMeta } = tmf;
   /* Verbatim, minus any the data has overtaken — see isOvertakenNote. */
   const notes = React.useMemo(
     () => tmf.notes.filter((n) => !isOvertakenNote(n, totals.sky_burn_engine)),
@@ -179,7 +194,7 @@ export function Buybacks({
   // rather than "the engine was idle for two".
   const series = React.useMemo(() => {
     const raw = granularity === "daily" ? daily : tmf.periods[granularity];
-    return fillGaps(raw, granularity);
+    return fillGaps(raw, granularity).map(row => ({ ...row, ...buybackSplit(row) }));
   }, [tmf, granularity, daily]);
   const rows = React.useMemo(() => [...series].reverse(), [series]);
 
@@ -220,20 +235,7 @@ export function Buybacks({
           value={formatCompactTokens(totals.usds_total)}
           unit="USDS"
           note="Pulled from the surplus since the Splitter went live"
-          rows={[
-            {
-              label: LABELS.usds_buyback,
-              value: formatCompactTokens(totals.usds_buyback),
-              unit: "USDS",
-              color: "var(--chart-4)",
-            },
-            {
-              label: LABELS.usds_to_stakers,
-              value: formatCompactTokens(totals.usds_to_stakers),
-              unit: "USDS",
-              color: "var(--chart-2)",
-            },
-          ]}
+          rows={spendingRows(totals)}
         />
         <StatCard
           label="Total SKY buyback"
@@ -241,6 +243,9 @@ export function Buybacks({
           unit="SKY"
           note="Bought on the open market by the Smart Burn Engine"
           rows={[
+            { label: "Allocated to SKY rewards", value: formatCompactTokens(buybackSplit(totals).sky_for_rewards), unit: "SKY" },
+            { label: "Allocated for burning", value: formatCompactTokens(buybackSplit(totals).sky_for_burn), unit: "SKY" },
+            ...(buybackSplit(totals).sky_unattributed > 0 ? [{ label: "Split unavailable", value: formatCompactTokens(buybackSplit(totals).sky_unattributed), unit: "SKY" }] : []),
             {
               label: "Average buyback price",
               /* Three decimals on the headline card, as in the design. The
@@ -259,20 +264,7 @@ export function Buybacks({
             value={formatCompactTokens(last24h.usds_total)}
             unit="USDS"
             note="Pulled from the surplus in the last 24 hours"
-            rows={[
-              {
-                label: LABELS.usds_buyback,
-                value: formatCompactTokens(last24h.usds_buyback),
-                unit: "USDS",
-                color: "var(--chart-4)",
-              },
-              {
-                label: LABELS.usds_to_stakers,
-                value: formatCompactTokens(last24h.usds_to_stakers),
-                unit: "USDS",
-                color: "var(--chart-2)",
-              },
-            ]}
+            rows={spendingRows(last24h)}
           />
         ) : (
           <StatCard
@@ -290,9 +282,15 @@ export function Buybacks({
         now={fetchedAt}
       />
 
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Step 3 normally allocates 45% to SKY rewards purchases, 45% to USDS rewards and 10% to burn purchases.
+        Step 4 distributes the rewards from that budget; it is not additional spending.
+        SKY reward allocations are not payouts, and burn allocations are not executed burns.
+      </p>
+
       <Panel
-        title="Buyback and dividends"
-        hint={`${definitions.usds_total ?? ""} The stack is the USDS pulled from the surplus; the split is how much bought SKY and how much went back to stakers.`}
+        title="Step 3 — Engine spending"
+        hint="USDS spent buying SKY for rewards, buying SKY for burning, and funding USDS rewards. Purchases before TMF or without attribution remain separate."
         description={
           granularity === "daily"
             ? `Daily · last ${TMF_DAILY_WINDOW_DAYS} days · USDS`
@@ -319,8 +317,10 @@ export function Buybacks({
             which half is which. The hover card repeats these swatches against
             the figures. */}
         <div className="mb-4 flex flex-wrap gap-4">
-          <LegendItem color="var(--chart-4)">{LABELS.usds_buyback}</LegendItem>
+          <LegendItem color="var(--chart-4)">{LABELS.usds_for_sky_rewards}</LegendItem>
+          <LegendItem color="var(--chart-1)">{LABELS.usds_for_burn}</LegendItem>
           <LegendItem color="var(--chart-2)">{LABELS.usds_to_stakers}</LegendItem>
+          {series.some(r => (r.usds_buyback_unattributed ?? 0) > 0) && <LegendItem color="var(--muted-foreground)">{LABELS.usds_buyback_unattributed}</LegendItem>}
         </div>
 
         {/* Reachable by URL even when the per-kick endpoint is down, since the
@@ -359,12 +359,14 @@ export function Buybacks({
               <ChartTooltip cursor={false} content={<PeriodTooltip />} />
               <RBar
                 yAxisId="usds"
-                dataKey="usds_buyback"
+                dataKey="usds_for_sky_rewards"
                 stackId="usds"
-                fill="var(--color-usds_buyback)"
+                fill="var(--color-usds_for_sky_rewards)"
                 radius={[0, 0, 4, 4]}
                 maxBarSize={48}
               />
+              <RBar yAxisId="usds" dataKey="usds_for_burn" stackId="usds" fill="var(--color-usds_for_burn)" maxBarSize={48} />
+              <RBar yAxisId="usds" dataKey="usds_buyback_unattributed" stackId="usds" fill="var(--color-usds_buyback_unattributed)" maxBarSize={48} />
               <RBar
                 yAxisId="usds"
                 dataKey="usds_to_stakers"
@@ -472,16 +474,7 @@ function PeriodTooltip({
       <p className="text-[11px] text-muted-foreground">{LABELS.usds_total}</p>
 
       <dl className="mt-2 grid gap-1 border-t pt-2">
-        <TooltipRow
-          color="var(--chart-4)"
-          label={LABELS.usds_buyback}
-          value={formatTokens(row.usds_buyback)}
-        />
-        <TooltipRow
-          color="var(--chart-2)"
-          label={LABELS.usds_to_stakers}
-          value={formatTokens(row.usds_to_stakers)}
-        />
+        {spendingRows(row).map(item => <TooltipRow key={item.label} color={item.color} label={item.label} value={item.value} />)}
         {row.sky_burn_engine > 0 && (
           <TooltipRow
             color="var(--destructive)"
@@ -497,6 +490,8 @@ function PeriodTooltip({
           label={LABELS.sky_bought}
           value={`${formatTokens(row.sky_bought)} SKY`}
         />
+        <TooltipRow muted label="SKY allocated to rewards" value={`${formatTokens(buybackSplit(row).sky_for_rewards)} SKY`} />
+        <TooltipRow muted label="SKY allocated for burning" value={`${formatTokens(buybackSplit(row).sky_for_burn)} SKY`} />
         <TooltipRow muted label={LABELS.sky_avg_price} value={formatPrice6(row.sky_avg_price)} />
       </dl>
     </div>
@@ -674,6 +669,7 @@ function PeriodTable({
   burnsAvailable: boolean;
 }) {
   // Gap filling means the row count is now a span, not a count of events.
+  const hasUnattributed = rows.some(r => buybackSplit(r).usds_buyback_unattributed > 0);
   const active = rows.filter((r) => r.kicks > 0 || r.burn_events > 0).length;
   return (
     <Panel
@@ -687,7 +683,9 @@ function PeriodTable({
           <TableRow className="hover:bg-transparent">
             <Th>Period</Th>
             <Th numeric>Kicks</Th>
-            <Th numeric>{LABELS.usds_buyback}</Th>
+            <Th numeric>{LABELS.usds_for_sky_rewards}</Th>
+            <Th numeric>{LABELS.usds_for_burn}</Th>
+            {hasUnattributed && <Th numeric>{LABELS.usds_buyback_unattributed}</Th>}
             <Th numeric>{LABELS.usds_to_stakers}</Th>
             <Th numeric>{LABELS.usds_total}</Th>
             <Th numeric>{LABELS.sky_bought}</Th>
@@ -702,7 +700,9 @@ function PeriodTable({
               {/* A period with burns but no kicks has nothing to count, price
                   or time — a dash, because 0 would read as a figure. */}
               <Td numeric>{r.kicks === 0 ? <Dash /> : formatTokens(r.kicks)}</Td>
-              <Td numeric>{formatTokens(r.usds_buyback)}</Td>
+              <Td numeric>{formatTokens(buybackSplit(r).usds_for_sky_rewards)}</Td>
+              <Td numeric>{formatTokens(buybackSplit(r).usds_for_burn)}</Td>
+              {hasUnattributed && <Td numeric>{formatTokens(buybackSplit(r).usds_buyback_unattributed)}</Td>}
               <Td numeric className={cn(r.usds_to_stakers === 0 && "text-muted-foreground")}>
                 {r.usds_to_stakers === 0 ? <Dash /> : formatTokens(r.usds_to_stakers)}
               </Td>
@@ -745,7 +745,9 @@ function LatestKick({
       }
     >
       <div className="grid grid-cols-2 gap-4 @3xl/main:grid-cols-3 @5xl/main:grid-cols-6">
-        <Figure label={LABELS.usds_buyback} value={formatTokens(kick.usds_buyback)} />
+        <Figure label={LABELS.usds_for_sky_rewards} value={formatTokens(buybackSplit(kick).usds_for_sky_rewards)} />
+        <Figure label={LABELS.usds_for_burn} value={formatTokens(buybackSplit(kick).usds_for_burn)} />
+        {buybackSplit(kick).usds_buyback_unattributed > 0 && <Figure label={LABELS.usds_buyback_unattributed} value={formatTokens(buybackSplit(kick).usds_buyback_unattributed)} />}
         <Figure label={LABELS.usds_to_stakers} value={formatTokens(kick.usds_to_stakers)} />
         <Figure label={LABELS.usds_total} value={formatTokens(kick.usds_total)} />
         <Figure label={LABELS.sky_bought} value={formatTokens(kick.sky_bought)} />
