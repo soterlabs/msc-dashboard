@@ -145,7 +145,7 @@ const GRANULARITY_LABEL: Record<TmfGranularity, string> = {
 
 const chartConfig = {
   usds_for_sky_rewards: { label: LABELS.usds_for_sky_rewards, color: "var(--chart-4)" },
-  usds_for_burn: { label: LABELS.usds_for_burn, color: "var(--chart-1)" },
+  usds_for_burn: { label: LABELS.usds_for_burn, color: "var(--destructive)" },
   usds_buyback_unattributed: { label: LABELS.usds_buyback_unattributed, color: "var(--muted-foreground)" },
   usds_to_stakers: { label: LABELS.usds_to_stakers, color: "var(--chart-2)" },
   sky_burn_protocol: { label: LABELS.sky_burn_protocol, color: "var(--destructive)" },
@@ -155,7 +155,7 @@ function spendingRows(row: TmfPeriod) {
   const split = buybackSplit(row);
   return [
     { label: LABELS.usds_for_sky_rewards, value: formatTokens(split.usds_for_sky_rewards), unit: "USDS", color: "var(--chart-4)" },
-    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", color: "var(--chart-1)" },
+    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", color: "var(--destructive)" },
     { label: LABELS.usds_to_stakers, value: formatTokens(row.usds_to_stakers), unit: "USDS", color: "var(--chart-2)" },
     ...(split.usds_buyback_unattributed > 0 ? [{ label: LABELS.usds_buyback_unattributed, value: formatTokens(split.usds_buyback_unattributed), unit: "USDS", color: "var(--muted-foreground)" }] : []),
   ];
@@ -233,6 +233,7 @@ export function Buybacks({
         {/* One card, not three: the two USDS legs are components of the total,
             and side by side they read as three independent figures. */}
         <StatCard
+          id="total-engine-spending"
           label={LABELS.usds_total}
           value={formatCompactTokens(totals.usds_total)}
           unit="USDS"
@@ -240,6 +241,7 @@ export function Buybacks({
           rows={spendingRows(totals)}
         />
         <StatCard
+          id="total-sky-buyback"
           label="Total SKY buyback"
           value={formatCompactTokens(totals.sky_bought)}
           unit="SKY"
@@ -262,6 +264,7 @@ export function Buybacks({
             can be missing — the document itself has no sub-monthly figures. */}
         {last24h ? (
           <StatCard
+            id="last-24-hours"
             label={`${LABELS.usds_total} · last 24 hours`}
             value={formatCompactTokens(last24h.usds_total)}
             unit="USDS"
@@ -270,6 +273,7 @@ export function Buybacks({
           />
         ) : (
           <StatCard
+            id="last-24-hours"
             label={`${LABELS.usds_total} · last 24 hours`}
             value="—"
             note="Per-kick data unavailable — the totals above are unaffected"
@@ -291,7 +295,8 @@ export function Buybacks({
       </p>
 
       <Panel
-        title="Step 3 — Engine spending"
+        id="staking-rewards-spending"
+        title="Staking rewards spending"
         hint="USDS spent buying SKY for rewards, buying SKY for burning, and funding USDS rewards. Purchases before TMF or without attribution remain separate."
         description={
           granularity === "daily"
@@ -320,7 +325,7 @@ export function Buybacks({
             the figures. */}
         <div className="mb-4 flex flex-wrap gap-4">
           <LegendItem color="var(--chart-4)">{LABELS.usds_for_sky_rewards}</LegendItem>
-          <LegendItem color="var(--chart-1)">{LABELS.usds_for_burn}</LegendItem>
+          <LegendItem color="var(--destructive)">{LABELS.usds_for_burn}</LegendItem>
           <LegendItem color="var(--chart-2)">{LABELS.usds_to_stakers}</LegendItem>
           {series.some(r => (r.usds_buyback_unattributed ?? 0) > 0) && <LegendItem color="var(--muted-foreground)">{LABELS.usds_buyback_unattributed}</LegendItem>}
         </div>
@@ -402,7 +407,7 @@ export function Buybacks({
       <ParameterHistory changes={tmf.parameter_changes} chain={sourceMeta.chain} />
 
       {notes.length > 0 && (
-        <Panel title="Notes" hint="Published with the dataset; shown as written.">
+        <Panel id="notes" title="Notes" hint="Published with the dataset; shown as written.">
           <Prose>
             <ul className="grid gap-2">
               {notes.map((note, i) => (
@@ -561,6 +566,7 @@ function BurnChart({
   const anyOther = series.some((r) => r.sky_burn_other > 0);
   return (
     <Panel
+      id="sky-burned"
       title="SKY burned"
       hint={`Actual onchain SKY burns, recorded on their execution date—not purchases or amounts earmarked for burning. The engine took effect ${formatUtc(effectiveFrom)}; supply corrections and third-party burns are excluded.`}
       description={unavailable ? "Daily burn data unavailable" : `${GRANULARITY_LABEL[granularity]}${granularity === "daily" ? ` · last ${TMF_DAILY_WINDOW_DAYS} days · UTC` : ""} · ${formatTokens(total)} SKY burned`}
@@ -673,6 +679,7 @@ function PeriodTable({
   const values = rows.map(row => spendingValues(row, burnsAvailable));
   return (
     <Panel
+      id="spending-rewards-burns"
       title="Spending, rewards & burns"
       hint="Splits are shares of actual period spending, not configured parameters. SKY allocated for burning is separate from SKY actually burned."
       description={`${rows.length} ${GRANULARITY_LABEL[granularity].toLowerCase()} periods · newest first · splits reflect actual spending`}
@@ -719,6 +726,7 @@ function LatestKick({
   const url = txUrl(chain, kick.tx);
   return (
     <Panel
+      id="latest-kick"
       title="Latest kick"
       hint="The most recent Splitter kick, and the levers in force when it ran."
       description={formatUtc(kick.ts)}
@@ -781,6 +789,7 @@ function ParameterHistory({
 
   return (
     <Panel
+      id="parameter-history"
       title="Parameter history"
       hint="Every File event on the Splitter, Kicker and Flapper — the changes that set the pace and the split."
       description={`${rows.length} changes`}
