@@ -291,3 +291,15 @@ test('tmf kicks: attribution decimal strings survive the API parser', async () =
   assert.equal(rows[0].usds_for_sky_rewards,2700);
   assert.equal(rows[0].sky_for_burn,10000);
 });
+
+test('tmf kicks: accumulation subsets survive decimal parsing and daily aggregation', async()=>{
+  const body={kicks:[{ts:'2026-07-10T12:00:00Z',usds_total:'6000',usds_buyback:'6000',usds_to_stakers:'0',sky_bought:'100000',
+    usds_for_sky_rewards:'0',usds_for_burn:'0',usds_buyback_unattributed:'6000',sky_for_rewards:'0',sky_for_burn:'0',sky_unattributed:'100000',
+    usds_for_accumulation:'6000',sky_for_accumulation:'100000'}]};
+  const rows=await withFetch(async()=>new Response(JSON.stringify(body),{status:200}),()=>fetchTmfKicks(new Date('2026-07-10T00:00:00Z')));
+  const { aggregateKicks, spendingBreakdown }=await import('../src/lib/tmf/domain.ts');
+  const split=spendingBreakdown(aggregateKicks(rows,'2026-07-10'));
+  assert.equal(split.usds_for_accumulation,6000);
+  assert.equal(split.sky_for_accumulation,100000);
+  assert.equal(split.usds_buyback_unknown,0);
+});
