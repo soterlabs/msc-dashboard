@@ -203,3 +203,23 @@ test('attribution: missing or non-conserving API splits preserve buybacks as una
     assert.equal(row.usds_for_burn,0);
   }
 });
+
+test('accumulation is a legacy subset and is aggregated without duplicate spending', async () => {
+  const { spendingBreakdown } = await import('../src/lib/tmf/domain.ts');
+  const legacy = {usds_buyback:100, usds_to_stakers:0, usds_total:100, sky_bought:200,
+    usds_for_sky_rewards:0,usds_for_burn:0,usds_buyback_unattributed:100,
+    sky_for_rewards:0,sky_for_burn:0,sky_unattributed:200,
+    usds_for_accumulation:100,sky_for_accumulation:200};
+  const result = aggregateKicks([kick('2026-07-01T01:00:00Z',legacy),kick('2026-07-01T02:00:00Z',legacy)],'2026-07');
+  const split = spendingBreakdown(result);
+  assert.equal(result.usds_total,200);
+  assert.equal(split.usds_for_accumulation,200);
+  assert.equal(split.usds_buyback_unknown,0);
+  assert.equal(split.sky_for_accumulation,400);
+  assert.equal(split.sky_unknown,0);
+  for(const extra of [{usds_for_accumulation:undefined},{usds_for_accumulation:101},{sky_for_accumulation:NaN}]) {
+    const incomplete=spendingBreakdown({...legacy,...extra});
+    assert.equal(incomplete.usds_for_accumulation,0);
+    assert.equal(incomplete.usds_buyback_unknown,100);
+  }
+});
