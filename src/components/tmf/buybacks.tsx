@@ -29,6 +29,7 @@ import { explorerUrl, txUrl } from "@/lib/links";
 import { paths } from "@/lib/routes";
 import { downloadCsv, filteredFilename } from "@/lib/csv";
 import { spendingColumns, spendingValues, spendingCsv } from "@/lib/tmf/export";
+import { spendingChartRows, spendingPercent, type SpendingUnit } from "@/lib/tmf/chart";
 import { buybackSplit, spendingBreakdown, fillGaps, isOvertakenNote } from "@/lib/tmf/domain";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -156,11 +157,11 @@ const chartConfig = {
 function spendingRows(row: TmfPeriod) {
   const split = spendingBreakdown(row);
   return [
-    { label: LABELS.usds_for_sky_rewards, value: formatTokens(split.usds_for_sky_rewards), unit: "USDS", color: "var(--chart-4)" },
-    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", color: "var(--destructive)" },
-    { label: LABELS.usds_to_stakers, value: formatTokens(row.usds_to_stakers), unit: "USDS", color: "var(--chart-2)" },
-    { label: LABELS.usds_for_accumulation, value: formatTokens(split.usds_for_accumulation), unit: "USDS", color: "var(--chart-3)" },
-    ...(split.usds_buyback_unknown > 0 ? [{ label: LABELS.usds_buyback_unknown, value: formatTokens(split.usds_buyback_unknown), unit: "USDS", color: "var(--muted-foreground)" }] : []),
+    { label: LABELS.usds_for_sky_rewards, value: formatTokens(split.usds_for_sky_rewards), unit: "USDS", percentage: spendingPercent(split.usds_for_sky_rewards, row.usds_total), color: "var(--chart-4)" },
+    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", percentage: spendingPercent(split.usds_for_burn, row.usds_total), color: "var(--destructive)" },
+    { label: LABELS.usds_to_stakers, value: formatTokens(row.usds_to_stakers), unit: "USDS", percentage: spendingPercent(row.usds_to_stakers, row.usds_total), color: "var(--chart-2)" },
+    { label: LABELS.usds_for_accumulation, value: formatTokens(split.usds_for_accumulation), unit: "USDS", percentage: spendingPercent(split.usds_for_accumulation, row.usds_total), color: "var(--chart-3)" },
+    ...(split.usds_buyback_unknown > 0 ? [{ label: LABELS.usds_buyback_unknown, value: formatTokens(split.usds_buyback_unknown), unit: "USDS", percentage: spendingPercent(split.usds_buyback_unknown, row.usds_total), color: "var(--muted-foreground)" }] : []),
   ];
 }
 
@@ -184,6 +185,7 @@ export function Buybacks({
 }) {
   const tmf = useTmf();
   const router = useRouter();
+  const [spendingUnit, setSpendingUnit] = React.useState<SpendingUnit>("usds");
   const { totals, latest_kick: latest, source: sourceMeta } = tmf;
   /* Verbatim, minus any the data has overtaken — see isOvertakenNote. */
   const notes = React.useMemo(
@@ -202,6 +204,7 @@ export function Buybacks({
     return fillGaps(raw, granularity).map(row => ({ ...row, ...spendingBreakdown(row) }));
   }, [tmf, granularity, daily]);
   const rows = React.useMemo(() => [...series].reverse(), [series]);
+  const spendingSeries = React.useMemo(() => spendingChartRows(series, spendingUnit), [series, spendingUnit]);
 
   // The URL is the single source of truth for every chart and the period table.
   const burnSeries = React.useMemo(() => granularity === "daily"
@@ -305,8 +308,8 @@ export function Buybacks({
         footer="USDS spending basis. Historical SKY rewards paid from treasury reserves are not added to purchase spending; accumulation does not mean tokens were burned."
         description={
           granularity === "daily"
-            ? `Daily · last ${TMF_DAILY_WINDOW_DAYS} days · USDS`
-            : `${GRANULARITY_LABEL[granularity]} · USDS`
+            ? `Daily · last ${TMF_DAILY_WINDOW_DAYS} days · ${spendingUnit === "usds" ? "USDS" : "% of period spending"}`
+            : `${GRANULARITY_LABEL[granularity]} · ${spendingUnit === "usds" ? "USDS" : "% of period spending"}`
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -321,6 +324,12 @@ export function Buybacks({
                   {GRANULARITY_LABEL[g]}
                 </FilterItem>
               ))}
+            </FilterGroup>
+            <FilterGroup value={[spendingUnit]} onValueChange={(v) => {
+              if (v[0] === "usds" || v[0] === "percent") setSpendingUnit(v[0]);
+            }} aria-label="Spending unit">
+              <FilterItem value="usds">USDS</FilterItem>
+              <FilterItem value="percent">%</FilterItem>
             </FilterGroup>
           </div>
         }
@@ -351,7 +360,7 @@ export function Buybacks({
             config={chartConfig}
             className="aspect-auto h-72 w-full min-w-[34rem] @3xl/main:h-80"
           >
-            <ComposedChart data={series} margin={{ top: 16, left: 4, right: 4 }}>
+            <ComposedChart data={spendingSeries} margin={{ top: 16, left: 4, right: 4 }}>
               <CartesianGrid vertical={false} />
               <XAxis
                 dataKey="period"
@@ -367,23 +376,25 @@ export function Buybacks({
                 axisLine={false}
                 width={52}
                 fontSize={12}
-                tickFormatter={(v: number) => formatCompactTokens(v)}
+                domain={spendingUnit === "percent" ? [0, 100] : [0, "auto"]}
+                allowDataOverflow={spendingUnit === "percent"}
+                tickFormatter={(v: number) => spendingUnit === "percent" ? `${v}%` : formatCompactTokens(v)}
               />
               <ChartTooltip cursor={false} content={<PeriodTooltip />} />
               <RBar
                 yAxisId="usds"
-                dataKey="usds_for_sky_rewards"
+                dataKey="spending.usds_for_sky_rewards"
                 stackId="usds"
                 fill="var(--color-usds_for_sky_rewards)"
                 radius={[0, 0, 4, 4]}
                 maxBarSize={48}
               />
-              <RBar yAxisId="usds" dataKey="usds_for_burn" stackId="usds" fill="var(--color-usds_for_burn)" maxBarSize={48} />
-              <RBar yAxisId="usds" dataKey="usds_for_accumulation" stackId="usds" fill="var(--color-usds_for_accumulation)" maxBarSize={48} />
-              <RBar yAxisId="usds" dataKey="usds_buyback_unknown" stackId="usds" fill="var(--color-usds_buyback_unknown)" maxBarSize={48} />
+              <RBar yAxisId="usds" dataKey="spending.usds_for_burn" stackId="usds" fill="var(--color-usds_for_burn)" maxBarSize={48} />
+              <RBar yAxisId="usds" dataKey="spending.usds_for_accumulation" stackId="usds" fill="var(--color-usds_for_accumulation)" maxBarSize={48} />
+              <RBar yAxisId="usds" dataKey="spending.usds_buyback_unknown" stackId="usds" fill="var(--color-usds_buyback_unknown)" maxBarSize={48} />
               <RBar
                 yAxisId="usds"
-                dataKey="usds_to_stakers"
+                dataKey="spending.usds_to_stakers"
                 stackId="usds"
                 fill="var(--color-usds_to_stakers)"
                 radius={[4, 4, 0, 0]}
@@ -488,7 +499,7 @@ function PeriodTooltip({
       <p className="text-[11px] text-muted-foreground">{LABELS.usds_total}</p>
 
       <dl className="mt-2 grid gap-1 border-t pt-2">
-        {spendingRows(row).map(item => <TooltipRow key={item.label} color={item.color} label={item.label} value={item.value} />)}
+        {spendingRows(row).map(item => <TooltipRow key={item.label} color={item.color} label={item.label} value={`${item.value} USDS · ${item.percentage}`} />)}
         {row.sky_burn_engine > 0 && (
           <TooltipRow
             color="var(--destructive)"
