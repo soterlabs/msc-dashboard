@@ -28,21 +28,42 @@ export function isOvertakenNote(note: string, skyBurnEngine: number): boolean {
   );
 }
 
-export const ATTRIBUTION_FIELDS = [
+const BASE_ATTRIBUTION_FIELDS = [
   "usds_for_sky_rewards", "usds_for_burn", "usds_buyback_unattributed",
   "sky_for_rewards", "sky_for_burn", "sky_unattributed",
 ] as const;
 
+export const ATTRIBUTION_FIELDS = [...BASE_ATTRIBUTION_FIELDS,
+  "usds_for_accumulation", "sky_for_accumulation"] as const;
+
 /** Keep missing/invalid attribution visible; never infer policy in the browser. */
 export function buybackSplit(row: TmfAttribution & { usds_buyback: number; sky_bought: number }): Required<TmfAttribution> {
-  const valid = ATTRIBUTION_FIELDS.every(k => typeof row[k] === "number" && Number.isFinite(row[k]) && row[k]! >= 0);
+  const valid = BASE_ATTRIBUTION_FIELDS.every(k => typeof row[k] === "number" && Number.isFinite(row[k]) && row[k]! >= 0);
   if (valid &&
       Math.abs(row.usds_for_sky_rewards! + row.usds_for_burn! + row.usds_buyback_unattributed! - row.usds_buyback) <= 0.031 &&
       Math.abs(row.sky_for_rewards! + row.sky_for_burn! + row.sky_unattributed! - row.sky_bought) <= 0.031) {
-    return Object.fromEntries(ATTRIBUTION_FIELDS.map(k => [k, row[k]])) as Required<TmfAttribution>;
+    // A missing/invalid subset stays unknown. Never infer historical policy in the browser.
+    const accumulationValid = typeof row.usds_for_accumulation === "number" && Number.isFinite(row.usds_for_accumulation) &&
+      typeof row.sky_for_accumulation === "number" && Number.isFinite(row.sky_for_accumulation) &&
+      row.usds_for_accumulation >= 0 && row.sky_for_accumulation >= 0 &&
+      row.usds_for_accumulation <= row.usds_buyback_unattributed! && row.sky_for_accumulation <= row.sky_unattributed!;
+    return { ...Object.fromEntries(BASE_ATTRIBUTION_FIELDS.map(k => [k, row[k]])),
+      usds_for_accumulation: accumulationValid ? row.usds_for_accumulation! : 0,
+      sky_for_accumulation: accumulationValid ? row.sky_for_accumulation! : 0,
+    } as Required<TmfAttribution>;
   }
   return { usds_for_sky_rewards: 0, usds_for_burn: 0, usds_buyback_unattributed: row.usds_buyback,
-    sky_for_rewards: 0, sky_for_burn: 0, sky_unattributed: row.sky_bought };
+    sky_for_rewards: 0, sky_for_burn: 0, sky_unattributed: row.sky_bought,
+    usds_for_accumulation: 0, sky_for_accumulation: 0 };
+}
+
+/** Mutually exclusive display categories: accumulation is already inside legacy totals. */
+export function spendingBreakdown(row: TmfAttribution & { usds_buyback: number; sky_bought: number }) {
+  const split = buybackSplit(row);
+  return { ...split,
+    usds_buyback_unknown: split.usds_buyback_unattributed - split.usds_for_accumulation,
+    sky_unknown: split.sky_unattributed - split.sky_for_accumulation,
+  };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

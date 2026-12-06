@@ -39,6 +39,9 @@ export interface TmfSource {
  */
 /** Intended use of purchases, not executed rewards/burns. Optional on older snapshots. */
 export interface TmfAttribution {
+  /** Subsets of the compatibility unattributed totals, not additional spending. */
+  usds_for_accumulation?: number;
+  sky_for_accumulation?: number;
   usds_for_sky_rewards?: number;
   usds_for_burn?: number;
   usds_buyback_unattributed?: number;
