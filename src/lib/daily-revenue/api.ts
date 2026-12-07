@@ -1,6 +1,7 @@
 /** Server-side public API reads only. No request starts a backend calculation. */
 import { validateMonthly } from "../monthly-allocations/model.ts";
 import { validateHistory, validateLatest, validateStatus } from "./schema.ts";
+import { settleApiHeaders } from "../settle-api.ts";
 import type { DailyPrime, History, ReadResult } from "./types";
 
 const DEFAULT_REVENUE_API_URL = "https://settle-api-production.up.railway.app";
@@ -54,7 +55,7 @@ export function createRevenueClient(fetcher: typeof fetch = fetch, now: () => nu
       try {
         const response = await fetcher(`${base}${path}`, {
           cache: "no-store", signal: AbortSignal.timeout(5000),
-          headers: { accept: "application/json", ...(previous?.etag ? { "if-none-match": previous.etag } : {}) },
+          headers: settleApiHeaders({ accept: "application/json", ...(previous?.etag ? { "if-none-match": previous.etag } : {}) }),
         });
         if (response.status === 404) {
           const retained = previous ?? fallback;
