@@ -51,7 +51,6 @@ import {
   LegendItem,
   PageHeader,
   Panel,
-  Prose,
   StatCard,
   Swatch,
   TableBody,
@@ -238,8 +237,7 @@ export function Buybacks({
         ]}
       />
 
-      <span id="last-24-hours" className="scroll-mt-24" />
-      <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-3">
+      <div id="last-24-hours" className="grid scroll-mt-24 grid-cols-1 gap-4 @3xl/main:grid-cols-3">
         {(["all", "rewards", "buybacks"] as SpendingView[]).map(view => (
           <StatCard key={view}
             id={{ all: "total-engine-spending", rewards: "sky-staking-rewards-spend", buybacks: "total-sky-buyback" }[view]}
@@ -276,7 +274,7 @@ export function Buybacks({
         SKY reward allocations are not payouts, and burn allocations are not executed burns.
       </p>
 
-      <span id="staking-rewards-spending" className="scroll-mt-24" />
+      <div id="staking-rewards-spending" className="scroll-mt-24">
       <Panel
         id="engine-spending"
         title="Engine spending"
@@ -371,6 +369,7 @@ export function Buybacks({
         </div>
         )}
       </Panel>
+      </div>
 
       <BurnChart
           series={burnSeries}
@@ -392,7 +391,6 @@ export function Buybacks({
 
       {notes.length > 0 && (
         <Panel id="notes" title="Notes" hint="Published with the dataset; shown as written.">
-          <Prose>
             <ul className="grid gap-2">
               {notes.map((note, i) => (
                 <li key={i} className="text-[12.5px] leading-relaxed">
@@ -400,7 +398,6 @@ export function Buybacks({
                 </li>
               ))}
             </ul>
-          </Prose>
         </Panel>
       )}
 
@@ -723,7 +720,7 @@ function LatestKick({
       description={formatUtc(kick.ts)}
       action={
         url ? (
-          <ActionButton render={<a href={url} target="_blank" rel="noreferrer" />}>
+          <ActionButton nativeButton={false} render={<a href={url} target="_blank" rel="noreferrer" />}>
             Transaction
             <ArrowUpRightIcon className="size-3.5" />
           </ActionButton>

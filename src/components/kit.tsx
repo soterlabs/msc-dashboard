@@ -215,7 +215,7 @@ export function StatCard({
                     {row.color ? <Swatch color={row.color} /> : null}
                     {row.label}
                   </dt>
-                  <dd className="font-medium tabular-nums text-foreground">
+                  <dd className={cn("font-medium tabular-nums text-foreground", onSelect && "shrink-0 whitespace-nowrap")}>
                     {row.value}
                     {row.unit ? (
                       <span className="ml-1 text-xs font-normal text-muted-foreground">
