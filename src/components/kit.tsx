@@ -171,7 +171,11 @@ export function StatCard({
   unit,
   note,
   rows,
+  onSelect,
+  selected,
 }: {
+  onSelect?: () => void;
+  selected?: boolean;
   id?: string;
   label: React.ReactNode;
   value: React.ReactNode;
@@ -185,7 +189,10 @@ export function StatCard({
   rows?: StatRowItem[];
 }) {
   return (
-    <Card id={id} className={cn("@container/card", id && "scroll-mt-24")}>
+    <Card id={id} className={cn("@container/card", id && "scroll-mt-24", onSelect && "cursor-pointer", selected && "ring-2 ring-foreground")}
+      onClick={onSelect} role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
+      aria-pressed={onSelect ? selected : undefined}
+      onKeyDown={onSelect ? (event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect(); } } : undefined}>
       <CardHeader>
         <CardDescription><CardHeadingLink id={id}>{label}</CardHeadingLink></CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums @[16rem]/card:text-3xl">

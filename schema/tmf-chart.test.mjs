@@ -34,3 +34,12 @@ test('zero-spend periods stay empty; tooltips show no invented percentage',()=>{
  assert.equal(spendingPercent(45,200),'22.50%');
  assert.equal(spendingPercent(0,100),'0.00%');
 });
+test('view percentages use the selected group; underlying amounts remain unchanged',()=>{
+ const [rewards]=spendingChartRows([row],'percent','rewards');
+ assert.deepEqual(rewards.spending,{usds_to_stakers:50,usds_for_sky_rewards:50});
+ assert.equal(rewards.usds_total,100);
+ const [buybacks]=spendingChartRows([row],'percent','buybacks');
+ assert.equal(buybacks.spending.usds_to_stakers,undefined);
+ assert.ok(Math.abs(buybacks.spending.usds_for_burn-100*10/55)<1e-10);
+ assert.equal(buybacks.usds_for_burn,10);
+});
