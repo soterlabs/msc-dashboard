@@ -238,6 +238,7 @@ export function Buybacks({
         ]}
       />
 
+      <span id="last-24-hours" className="scroll-mt-24" />
       <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-3">
         {(["all", "rewards", "buybacks"] as SpendingView[]).map(view => (
           <StatCard key={view}
@@ -275,15 +276,16 @@ export function Buybacks({
         SKY reward allocations are not payouts, and burn allocations are not executed burns.
       </p>
 
+      <span id="staking-rewards-spending" className="scroll-mt-24" />
       <Panel
-        id="staking-rewards-spending"
+        id="engine-spending"
         title="Engine spending"
         hint="Purchase spending by purpose. Historical purchases are matched to next-month legacy staking rewards; unmatched purchases are unallocated. Burn purchases are separate from actual burns."
         footer="USDS spending basis. Historical attribution matches purchases to next-month legacy farm transfers. Treasury-funded rewards beyond those purchases add no spending. Unallocated purchases do not imply tokens remain unused today."
         description={
           granularity === "daily"
-            ? `Daily · last ${TMF_DAILY_WINDOW_DAYS} days · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
-            : `${GRANULARITY_LABEL[granularity]} · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
+            ? `${VIEW_LABELS[spendingView]} · Daily · last ${TMF_DAILY_WINDOW_DAYS} days · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
+            : `${VIEW_LABELS[spendingView]} · ${GRANULARITY_LABEL[granularity]} · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
         }
         action={
           <div className="flex flex-wrap items-center gap-2">

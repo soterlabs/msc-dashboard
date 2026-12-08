@@ -158,7 +158,7 @@ export interface StatRowItem {
 /** Native fragment links support copying a card URL without wrapping its controls. */
 function CardHeadingLink({ id, children }: { id?: string; children: React.ReactNode }) {
   return id ? (
-    <a href={`#${id}`} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+    <a href={`#${id}`} onClick={event => event.stopPropagation()} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
       {children}<LinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </a>
   ) : children;

@@ -7,14 +7,14 @@ export const spendingColumns = [
   { label: "Total engine spend", csv: "Total spending (USDS)" },
   { label: "SKY staking rewards spend", csv: "SKY staking rewards spend (USDS)" },
   { label: "SKY buyback spend", csv: "SKY buyback spend (USDS)" },
+  { label: "Staking rewards — USDS", csv: "Staking rewards — USDS (USDS)" },
   { label: "Staking rewards — SKY", csv: "Staking rewards — SKY (USDS)" },
   { label: "SKY bought to burn", csv: "SKY bought to burn (USDS)" },
-  { label: "Staking rewards — USDS", csv: "Staking rewards — USDS (USDS)" },
   { label: "Unallocated purchases", csv: "Unallocated purchases (USDS)" },
   { label: "Split unavailable", csv: "Unclassified buybacks (USDS)" },
+  { label: "Staking rewards — USDS", csv: "Staking rewards — USDS (%)", percent: true },
   { label: "Staking rewards — SKY", csv: "Staking rewards — SKY (%)", percent: true },
   { label: "SKY bought to burn", csv: "SKY bought to burn (%)", percent: true },
-  { label: "Staking rewards — USDS", csv: "Staking rewards — USDS (%)", percent: true },
   { label: "Unallocated purchases", csv: "Unallocated purchases (%)", percent: true },
   { label: "Split unavailable", csv: "Unclassified buybacks (%)", percent: true },
   { label: "Purchased", csv: "SKY purchased" },
@@ -27,8 +27,7 @@ export const spendingColumns = [
 
 export function spendingValues(row: TmfPeriod, burnsAvailable: boolean): (number | null)[] {
   const split = spendingBreakdown(row);
-  const spending = [split.usds_for_sky_rewards, split.usds_for_burn,
-    row.usds_to_stakers, split.usds_for_accumulation, split.usds_buyback_unknown];
+  const spending = [row.usds_to_stakers, split.usds_for_sky_rewards, split.usds_for_burn, split.usds_for_accumulation, split.usds_buyback_unknown];
   return [row.usds_total, row.usds_to_stakers + split.usds_for_sky_rewards, row.usds_buyback, ...spending,
     ...spending.map(value => row.usds_total > 0 ? value / row.usds_total * 100 : null),
     row.sky_bought, split.sky_for_rewards, split.sky_for_burn, split.sky_for_accumulation, split.sky_unknown,
@@ -44,5 +43,5 @@ export function visibleSpendingIndices(rows: TmfPeriod[]): number[] {
 export function spendingCsv(rows: TmfPeriod[], burnsAvailable: boolean): string {
   const indices = visibleSpendingIndices(rows);
   return toCsv(["Period", ...indices.map(i => spendingColumns[i].csv)],
-    rows.map(row => [row.period, ...indices.map(i => spendingValues(row, burnsAvailable)[i])]));
+    rows.map(row => { const values = spendingValues(row, burnsAvailable); return [row.period, ...indices.map(i => values[i])]; }));
 }
