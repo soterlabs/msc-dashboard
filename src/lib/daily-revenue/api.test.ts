@@ -116,3 +116,23 @@ test("a confirmed 404 is remembered for one minute, then a new publication shows
   assert.equal((await outage.latest("grove")).source, "unavailable");
   const before = calls; await outage.latest("grove"); assert.equal(calls, before + 1);
 });
+
+test("revenue reads send SETTLE_API_TOKEN alongside the ETag", async () => {
+  const seen: Headers[] = [];
+  process.env.SETTLE_API_TOKEN = "tok";
+  try {
+    let time = 0;
+    const client = createRevenueClient(async (_, init) => {
+      seen.push(new Headers(init?.headers));
+      return seen.length === 1 ? response(fixture()) : new Response(null, { status: 304, headers: { "cache-control": "public, max-age=300" } });
+    }, () => time, undefined, silent);
+    await client.latest("grove");
+    time = 301000;
+    await client.latest("grove");
+  } finally {
+    delete process.env.SETTLE_API_TOKEN;
+  }
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every((h) => h.get("authorization") === "Bearer tok"));
+  assert.equal(seen[1]!.get("if-none-match"), '"one"');
+});
