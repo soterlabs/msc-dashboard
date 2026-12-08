@@ -51,7 +51,7 @@ export const SECTIONS: SectionRoute[] = [
   {
     key: "buybacks",
     slug: "buybacks",
-    label: "Buybacks & Burn",
+    label: "Smart Burn Engine",
     source: "soter · settlement-reports · tmf",
     flag: "buybacks",
   },
