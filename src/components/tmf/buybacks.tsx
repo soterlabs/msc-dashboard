@@ -28,8 +28,8 @@ import {
 import { explorerUrl, txUrl } from "@/lib/links";
 import { paths } from "@/lib/routes";
 import { downloadCsv, filteredFilename } from "@/lib/csv";
-import { spendingColumns, spendingValues, spendingCsv } from "@/lib/tmf/export";
-import { spendingChartRows, spendingPercent, type SpendingUnit } from "@/lib/tmf/chart";
+import { spendingColumns, spendingValues, spendingCsv, visibleSpendingIndices } from "@/lib/tmf/export";
+import { spendingChartRows, spendingPercent, spendingKeys, spendingTotal, VIEW_LABELS, type SpendingView, type SpendingUnit } from "@/lib/tmf/chart";
 import { buybackSplit, spendingBreakdown, fillGaps, isOvertakenNote } from "@/lib/tmf/domain";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,7 +51,6 @@ import {
   LegendItem,
   PageHeader,
   Panel,
-  Prose,
   StatCard,
   Swatch,
   TableBody,
@@ -73,9 +72,9 @@ const LABELS = {
   usds_to_stakers: "Staking rewards — USDS",
   usds_total: "Total engine spending",
   usds_for_sky_rewards: "Staking rewards — SKY",
-  usds_for_burn: "Burn purchases",
+  usds_for_burn: "SKY bought to burn",
   usds_buyback_unknown: "Split unavailable",
-  usds_for_accumulation: "SKY accumulation",
+  usds_for_accumulation: "Unallocated purchases",
   sky_bought: "SKY bought",
   sky_avg_price: "Avg price (USDS/SKY)",
   sky_burn_protocol: "SKY actually burned",
@@ -154,15 +153,17 @@ const chartConfig = {
   sky_burn_protocol: { label: LABELS.sky_burn_protocol, color: "var(--destructive)" },
 } satisfies ChartConfig;
 
-function spendingRows(row: TmfPeriod) {
-  const split = spendingBreakdown(row);
-  return [
-    { label: LABELS.usds_for_sky_rewards, value: formatTokens(split.usds_for_sky_rewards), unit: "USDS", percentage: spendingPercent(split.usds_for_sky_rewards, row.usds_total), color: "var(--chart-4)" },
-    { label: LABELS.usds_for_burn, value: formatTokens(split.usds_for_burn), unit: "USDS", percentage: spendingPercent(split.usds_for_burn, row.usds_total), color: "var(--destructive)" },
-    { label: LABELS.usds_to_stakers, value: formatTokens(row.usds_to_stakers), unit: "USDS", percentage: spendingPercent(row.usds_to_stakers, row.usds_total), color: "var(--chart-2)" },
-    { label: LABELS.usds_for_accumulation, value: formatTokens(split.usds_for_accumulation), unit: "USDS", percentage: spendingPercent(split.usds_for_accumulation, row.usds_total), color: "var(--chart-3)" },
-    ...(split.usds_buyback_unknown > 0 ? [{ label: LABELS.usds_buyback_unknown, value: formatTokens(split.usds_buyback_unknown), unit: "USDS", percentage: spendingPercent(split.usds_buyback_unknown, row.usds_total), color: "var(--muted-foreground)" }] : []),
-  ];
+const SPENDING_COLORS = {
+  usds_to_stakers: "var(--chart-2)", usds_for_sky_rewards: "var(--chart-4)",
+  usds_for_burn: "var(--destructive)", usds_for_accumulation: "var(--chart-3)",
+  usds_buyback_unknown: "var(--muted-foreground)",
+};
+function spendingRows(row: TmfPeriod, view: SpendingView = "all") {
+  const split = { ...row, ...spendingBreakdown(row) };
+  return spendingKeys(view).filter(key => key !== "usds_buyback_unknown" || split[key] > 0).map(key => ({
+    label: LABELS[key], value: formatTokens(split[key]), unit: "USDS",
+    percentage: spendingPercent(split[key], spendingTotal(row, view)), color: SPENDING_COLORS[key],
+  }));
 }
 
 export function Buybacks({
@@ -185,6 +186,7 @@ export function Buybacks({
 }) {
   const tmf = useTmf();
   const router = useRouter();
+  const [spendingView, setSpendingView] = React.useState<SpendingView>("all");
   const [spendingUnit, setSpendingUnit] = React.useState<SpendingUnit>("usds");
   const { totals, latest_kick: latest, source: sourceMeta } = tmf;
   /* Verbatim, minus any the data has overtaken — see isOvertakenNote. */
@@ -204,7 +206,7 @@ export function Buybacks({
     return fillGaps(raw, granularity).map(row => ({ ...row, ...spendingBreakdown(row) }));
   }, [tmf, granularity, daily]);
   const rows = React.useMemo(() => [...series].reverse(), [series]);
-  const spendingSeries = React.useMemo(() => spendingChartRows(series, spendingUnit), [series, spendingUnit]);
+  const spendingSeries = React.useMemo(() => spendingChartRows(series, spendingUnit, spendingView), [series, spendingUnit, spendingView]);
 
   // The URL is the single source of truth for every chart and the period table.
   const burnSeries = React.useMemo(() => granularity === "daily"
@@ -226,8 +228,8 @@ export function Buybacks({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Buybacks & burn"
-        description="Smart Burn Engine"
+        title="Smart Burn Engine"
+        description="Buybacks, staking rewards and burns"
         meta={[
           { label: "kicks", value: formatTokens(totals.kicks) },
           { label: "granularity", value: GRANULARITY_LABEL[granularity].toLowerCase() },
@@ -235,58 +237,29 @@ export function Buybacks({
         ]}
       />
 
-      <div className="grid grid-cols-1 gap-4 @3xl/main:grid-cols-3">
-        {/* One card, not three: the two USDS legs are components of the total,
-            and side by side they read as three independent figures. */}
-        <StatCard
-          id="total-engine-spending"
-          label={LABELS.usds_total}
-          value={formatCompactTokens(totals.usds_total)}
-          unit="USDS"
-          note="Pulled from the surplus since the Splitter went live"
-          rows={spendingRows(totals)}
-        />
-        <StatCard
-          id="total-sky-buyback"
-          label="Total SKY buyback"
-          value={formatCompactTokens(totals.sky_bought)}
-          unit="SKY"
-          note="Bought on the open market by the Smart Burn Engine"
-          rows={[
-            { label: "Allocated to SKY rewards", value: formatCompactTokens(buybackSplit(totals).sky_for_rewards), unit: "SKY" },
-            { label: "Allocated for burning", value: formatCompactTokens(buybackSplit(totals).sky_for_burn), unit: "SKY" },
-            { label: "SKY accumulation", value: formatCompactTokens(buybackSplit(totals).sky_for_accumulation), unit: "SKY" },
-            ...(spendingBreakdown(totals).sky_unknown > 0 ? [{ label: "Split unavailable", value: formatCompactTokens(spendingBreakdown(totals).sky_unknown), unit: "SKY" }] : []),
-            {
-              label: "Average buyback price",
-              /* Three decimals on the headline card, as in the design. The
-                 table and the tooltip keep six, where the point is comparing
-                 one period's price against another's. */
-              value: totals.sky_avg_price?.toFixed(3) ?? "—",
-              unit: "USDS / SKY",
-            },
-          ]}
-        />
-        {/* Aggregated from the per-kick endpoint, so it is the one card that
-            can be missing — the document itself has no sub-monthly figures. */}
-        {last24h ? (
-          <StatCard
-            id="last-24-hours"
-            label={`${LABELS.usds_total} · last 24 hours`}
-            value={formatCompactTokens(last24h.usds_total)}
-            unit="USDS"
-            note="Pulled from the surplus in the last 24 hours"
-            rows={spendingRows(last24h)}
+      <div id="last-24-hours" className="grid scroll-mt-24 grid-cols-1 gap-4 @3xl/main:grid-cols-3">
+        {(["all", "rewards", "buybacks"] as SpendingView[]).map(view => (
+          <StatCard key={view}
+            id={{ all: "total-engine-spending", rewards: "sky-staking-rewards-spend", buybacks: "total-sky-buyback" }[view]}
+            label={VIEW_LABELS[view]} value={formatCompactTokens(spendingTotal(totals, view))} unit="USDS"
+            selected={view === spendingView} onSelect={() => setSpendingView(view)}
+            note={{ all: "Everything the engine pulled from the surplus", rewards: "Staking rewards paid in USDS or funded through SKY purchases", buybacks: "USDS spent buying SKY on the market" }[view]}
+            rows={[
+              ...spendingRows(totals, view).map(item => ({ ...item, label: item.label === LABELS.usds_for_sky_rewards && view !== "all" ? `${item.label} · shared` : item.label })),
+              ...(view === "buybacks" ? [
+                { label: "SKY bought", value: formatCompactTokens(totals.sky_bought), unit: "SKY" },
+                { label: "Average price", value: totals.sky_avg_price?.toFixed(3) ?? "—", unit: "USDS / SKY" },
+              ] : []),
+              { label: "Last 24 hours", value: last24h ? formatCompactTokens(spendingTotal(last24h, view)) : "Unavailable", unit: last24h ? "USDS" : undefined },
+            ]}
           />
-        ) : (
-          <StatCard
-            id="last-24-hours"
-            label={`${LABELS.usds_total} · last 24 hours`}
-            value="—"
-            note="Per-kick data unavailable — the totals above are unaffected"
-          />
-        )}
+        ))}
       </div>
+      <SpendingOverlap row={totals} view={spendingView} />
+      <p className="text-xs text-muted-foreground">
+        Staking rewards — SKY belongs to both staking rewards spend and buyback spend.
+        These two totals overlap; adding them would double-count those purchases. Click a card to filter the chart.
+      </p>
 
       <Provenance
         toTs={sourceMeta.to_ts}
@@ -301,18 +274,26 @@ export function Buybacks({
         SKY reward allocations are not payouts, and burn allocations are not executed burns.
       </p>
 
+      <div id="staking-rewards-spending" className="scroll-mt-24">
       <Panel
-        id="staking-rewards-spending"
-        title="Staking rewards spending"
-        hint="USDS spent buying SKY for rewards, buying SKY for burning, and funding USDS rewards. Historical accumulation is separate from burn purchases. Treasury-funded rewards transfers are not additional buyback spending."
-        footer="USDS spending basis. Historical SKY rewards paid from treasury reserves are not added to purchase spending; accumulation does not mean tokens were burned."
+        id="engine-spending"
+        title="Engine spending"
+        hint="Purchase spending by purpose. Historical purchases are matched to next-month legacy staking rewards; unmatched purchases are unallocated. Burn purchases are separate from actual burns."
+        footer="USDS spending basis. Historical attribution matches purchases to next-month legacy farm transfers. Treasury-funded rewards beyond those purchases add no spending. Unallocated purchases do not imply tokens remain unused today."
         description={
           granularity === "daily"
-            ? `Daily · last ${TMF_DAILY_WINDOW_DAYS} days · ${spendingUnit === "usds" ? "USDS" : "% of period spending"}`
-            : `${GRANULARITY_LABEL[granularity]} · ${spendingUnit === "usds" ? "USDS" : "% of period spending"}`
+            ? `${VIEW_LABELS[spendingView]} · Daily · last ${TMF_DAILY_WINDOW_DAYS} days · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
+            : `${VIEW_LABELS[spendingView]} · ${GRANULARITY_LABEL[granularity]} · ${spendingUnit === "usds" ? "USDS" : `% of ${VIEW_LABELS[spendingView].toLowerCase()}`}`
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <FilterGroup value={[spendingView]} onValueChange={(v) => {
+              if (v[0] === "all" || v[0] === "rewards" || v[0] === "buybacks") setSpendingView(v[0]);
+            }} aria-label="Spending view">
+              <FilterItem value="all">Total</FilterItem>
+              <FilterItem value="rewards">Staking rewards</FilterItem>
+              <FilterItem value="buybacks">Buybacks</FilterItem>
+            </FilterGroup>
             <FilterGroup
               value={[granularity]}
               onValueChange={(v) => v[0] && router.push(paths.buybacks(v[0]))}
@@ -338,11 +319,9 @@ export function Buybacks({
             which half is which. The hover card repeats these swatches against
             the figures. */}
         <div className="mb-4 flex flex-wrap gap-4">
-          <LegendItem color="var(--chart-4)">{LABELS.usds_for_sky_rewards}</LegendItem>
-          <LegendItem color="var(--destructive)">{LABELS.usds_for_burn}</LegendItem>
-          <LegendItem color="var(--chart-2)">{LABELS.usds_to_stakers}</LegendItem>
-          <LegendItem color="var(--chart-3)">{LABELS.usds_for_accumulation}</LegendItem>
-          {series.some(r => r.usds_buyback_unknown > 0) && <LegendItem color="var(--muted-foreground)">{LABELS.usds_buyback_unknown}</LegendItem>}
+          {spendingKeys(spendingView).filter(key => key !== "usds_buyback_unknown" || series.some(r => r.usds_buyback_unknown > 0)).map(key => (
+            <LegendItem key={key} color={SPENDING_COLORS[key]}>{LABELS[key]}</LegendItem>
+          ))}
         </div>
 
         {/* Reachable by URL even when the per-kick endpoint is down, since the
@@ -380,31 +359,17 @@ export function Buybacks({
                 allowDataOverflow={spendingUnit === "percent"}
                 tickFormatter={(v: number) => spendingUnit === "percent" ? `${v}%` : formatCompactTokens(v)}
               />
-              <ChartTooltip cursor={false} content={<PeriodTooltip />} />
-              <RBar
-                yAxisId="usds"
-                dataKey="spending.usds_for_sky_rewards"
-                stackId="usds"
-                fill="var(--color-usds_for_sky_rewards)"
-                radius={[0, 0, 4, 4]}
-                maxBarSize={48}
-              />
-              <RBar yAxisId="usds" dataKey="spending.usds_for_burn" stackId="usds" fill="var(--color-usds_for_burn)" maxBarSize={48} />
-              <RBar yAxisId="usds" dataKey="spending.usds_for_accumulation" stackId="usds" fill="var(--color-usds_for_accumulation)" maxBarSize={48} />
-              <RBar yAxisId="usds" dataKey="spending.usds_buyback_unknown" stackId="usds" fill="var(--color-usds_buyback_unknown)" maxBarSize={48} />
-              <RBar
-                yAxisId="usds"
-                dataKey="spending.usds_to_stakers"
-                stackId="usds"
-                fill="var(--color-usds_to_stakers)"
-                radius={[4, 4, 0, 0]}
-                maxBarSize={48}
-              />
+              <ChartTooltip cursor={false} content={<PeriodTooltip view={spendingView} />} />
+              {spendingKeys(spendingView).map(key => (
+                <RBar key={key} yAxisId="usds" dataKey={`spending.${key}`} stackId="usds"
+                  fill={SPENDING_COLORS[key]} maxBarSize={48} />
+              ))}
             </ComposedChart>
           </ChartContainer>
         </div>
         )}
       </Panel>
+      </div>
 
       <BurnChart
           series={burnSeries}
@@ -426,7 +391,6 @@ export function Buybacks({
 
       {notes.length > 0 && (
         <Panel id="notes" title="Notes" hint="Published with the dataset; shown as written.">
-          <Prose>
             <ul className="grid gap-2">
               {notes.map((note, i) => (
                 <li key={i} className="text-[12.5px] leading-relaxed">
@@ -434,7 +398,6 @@ export function Buybacks({
                 </li>
               ))}
             </ul>
-          </Prose>
         </Panel>
       )}
 
@@ -475,9 +438,11 @@ function BurnSinkLink({ chain }: { chain: string }) {
  * giving them one would invent a series that is not there.
  */
 function PeriodTooltip({
+  view = "all",
   active,
   payload,
 }: {
+  view?: SpendingView;
   active?: boolean;
   payload?: { payload?: TmfPeriod }[];
 }) {
@@ -493,13 +458,13 @@ function PeriodTooltip({
     <div className="min-w-[15rem] rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg">
       <p className="text-muted-foreground">{row.period}</p>
       <p className="mt-0.5 text-base font-semibold tabular-nums">
-        {formatTokens(row.usds_total)}
+        {formatTokens(spendingTotal(row, view))}
         <span className="ml-1 text-xs font-normal text-muted-foreground">USDS</span>
       </p>
-      <p className="text-[11px] text-muted-foreground">{LABELS.usds_total}</p>
+      <p className="text-[11px] text-muted-foreground">{VIEW_LABELS[view]}</p>
 
       <dl className="mt-2 grid gap-1 border-t pt-2">
-        {spendingRows(row).map(item => <TooltipRow key={item.label} color={item.color} label={item.label} value={`${item.value} USDS · ${item.percentage}`} />)}
+        {spendingRows(row, view).map(item => <TooltipRow key={item.label} color={item.color} label={item.label} value={`${item.value} USDS · ${item.percentage}`} />)}
         {row.sky_burn_engine > 0 && (
           <TooltipRow
             color="var(--destructive)"
@@ -517,7 +482,7 @@ function PeriodTooltip({
         />
         <TooltipRow muted label="SKY allocated to rewards" value={`${formatTokens(buybackSplit(row).sky_for_rewards)} SKY`} />
         <TooltipRow muted label="SKY allocated for burning" value={`${formatTokens(buybackSplit(row).sky_for_burn)} SKY`} />
-        <TooltipRow muted label="SKY accumulation" value={`${formatTokens(buybackSplit(row).sky_for_accumulation)} SKY`} />
+        <TooltipRow muted label="Unallocated purchases" value={`${formatTokens(buybackSplit(row).sky_for_accumulation)} SKY`} />
         <TooltipRow muted label={LABELS.sky_avg_price} value={formatPrice6(row.sky_avg_price)} />
       </dl>
     </div>
@@ -658,6 +623,7 @@ function BurnTooltip({
   payload,
   anyOther,
 }: {
+  view?: SpendingView;
   active?: boolean;
   payload?: { payload?: TmfPeriod }[];
   anyOther?: boolean;
@@ -695,7 +661,10 @@ function PeriodTable({
   granularity: TmfGranularity;
   burnsAvailable: boolean;
 }) {
-  const values = rows.map(row => spendingValues(row, burnsAvailable));
+  const indices = visibleSpendingIndices(rows);
+  const columns = indices.map(i => spendingColumns[i]);
+  const values = rows.map(row => { const all = spendingValues(row, burnsAvailable); return indices.map(i => all[i]); });
+  const hasUnknown = columns.length === spendingColumns.length;
   return (
     <Panel
       id="spending-rewards-burns"
@@ -713,20 +682,20 @@ function PeriodTable({
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <Th rowSpan={2} scope="col">Period</Th>
-            <Th colSpan={6} scope="colgroup">Spending (USDS)</Th>
-            <Th colSpan={5} scope="colgroup">Share of spending (%)</Th>
-            <Th colSpan={6} scope="colgroup">SKY amounts</Th>
+            <Th colSpan={hasUnknown ? 8 : 7} scope="colgroup">Spending (USDS)</Th>
+            <Th colSpan={hasUnknown ? 5 : 4} scope="colgroup">Share of engine spend (%)</Th>
+            <Th colSpan={hasUnknown ? 6 : 5} scope="colgroup">SKY amounts</Th>
           </TableRow>
           <TableRow className="hover:bg-transparent">
-            {spendingColumns.map(column => <Th numeric scope="col" key={column.csv}>{column.label}</Th>)}
+            {columns.map(column => <Th numeric scope="col" key={column.csv}>{column.label}</Th>)}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row, i) => <TableRow key={row.period}>
             <Td className="font-mono text-xs">{row.period}</Td>
-            {values[i].map((value, j) => <Td numeric key={spendingColumns[j].csv}>
-              {value === null ? (spendingColumns[j].percent ? <Dash /> : "Unavailable")
-                : spendingColumns[j].percent ? `${value.toFixed(2)}%` : formatTokens(value)}
+            {values[i].map((value, j) => <Td numeric key={columns[j].csv}>
+              {value === null ? (columns[j].percent ? <Dash /> : "Unavailable")
+                : columns[j].percent ? `${value.toFixed(2)}%` : formatTokens(value)}
             </Td>)}
           </TableRow>)}
         </TableBody>
@@ -751,7 +720,7 @@ function LatestKick({
       description={formatUtc(kick.ts)}
       action={
         url ? (
-          <ActionButton render={<a href={url} target="_blank" rel="noreferrer" />}>
+          <ActionButton nativeButton={false} render={<a href={url} target="_blank" rel="noreferrer" />}>
             Transaction
             <ArrowUpRightIcon className="size-3.5" />
           </ActionButton>
@@ -900,4 +869,23 @@ function ParameterHistory({
       )}
     </Panel>
   );
+}
+
+function SpendingOverlap({ row, view }: { row: TmfPeriod; view: SpendingView }) {
+  const split = { ...row, ...spendingBreakdown(row) };
+  const keys = spendingKeys("all").filter(key => split[key] > 0);
+  if (row.usds_total <= 0) return null;
+  const usdsShare = row.usds_to_stakers / row.usds_total * 100;
+  const rewardShare = spendingTotal(row, "rewards") / row.usds_total * 100;
+  return <div className="text-xs text-muted-foreground" aria-label="Overlapping spending totals">
+    <div style={{ width: `${rewardShare}%` }} className="mb-1 border-x border-t px-1 pt-1">Staking rewards spend</div>
+    <div className="flex h-7 overflow-hidden rounded-md">
+      {keys.map(key => <div key={key} style={{ width: `${split[key] / row.usds_total * 100}%`, background: SPENDING_COLORS[key], opacity: spendingKeys(view).includes(key) ? 1 : 0.25 }}
+        title={`${LABELS[key]}: ${formatTokens(split[key])} USDS (${spendingPercent(split[key], row.usds_total)})${key === "usds_for_sky_rewards" ? " — included in both staking rewards and buyback spend" : ""}`}
+        className="flex items-center justify-center overflow-hidden whitespace-nowrap text-white">
+        {split[key] / row.usds_total > .08 ? formatCompactTokens(split[key]) : ""}
+      </div>)}
+    </div>
+    <div style={{ marginLeft: `${usdsShare}%` }} className="mt-1 border-x border-b px-1 pb-1">Buyback spend</div>
+  </div>;
 }

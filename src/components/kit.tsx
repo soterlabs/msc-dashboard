@@ -158,7 +158,7 @@ export interface StatRowItem {
 /** Native fragment links support copying a card URL without wrapping its controls. */
 function CardHeadingLink({ id, children }: { id?: string; children: React.ReactNode }) {
   return id ? (
-    <a href={`#${id}`} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+    <a href={`#${id}`} onClick={event => event.stopPropagation()} className="relative z-10 inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
       {children}<LinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </a>
   ) : children;
@@ -171,7 +171,11 @@ export function StatCard({
   unit,
   note,
   rows,
+  onSelect,
+  selected,
 }: {
+  onSelect?: () => void;
+  selected?: boolean;
   id?: string;
   label: React.ReactNode;
   value: React.ReactNode;
@@ -185,7 +189,11 @@ export function StatCard({
   rows?: StatRowItem[];
 }) {
   return (
-    <Card id={id} className={cn("@container/card", id && "scroll-mt-24")}>
+    <Card id={id} className={cn("@container/card relative", id && "scroll-mt-24", onSelect && "cursor-pointer", selected && "ring-2 ring-foreground")}
+      onClick={onSelect}>
+      {onSelect && <button type="button" aria-label={`Show ${typeof label === "string" ? label : "spending"}`}
+        aria-pressed={selected} className="absolute inset-0 rounded-2xl border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" />}
+
       <CardHeader>
         <CardDescription><CardHeadingLink id={id}>{label}</CardHeadingLink></CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums @[16rem]/card:text-3xl">
@@ -208,7 +216,7 @@ export function StatCard({
                     {row.color ? <Swatch color={row.color} /> : null}
                     {row.label}
                   </dt>
-                  <dd className="font-medium tabular-nums text-foreground">
+                  <dd className={cn("font-medium tabular-nums text-foreground", onSelect && "shrink-0 whitespace-nowrap")}>
                     {row.value}
                     {row.unit ? (
                       <span className="ml-1 text-xs font-normal text-muted-foreground">
