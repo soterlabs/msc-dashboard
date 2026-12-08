@@ -158,7 +158,7 @@ export interface StatRowItem {
 /** Native fragment links support copying a card URL without wrapping its controls. */
 function CardHeadingLink({ id, children }: { id?: string; children: React.ReactNode }) {
   return id ? (
-    <a href={`#${id}`} onClick={event => event.stopPropagation()} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+    <a href={`#${id}`} onClick={event => event.stopPropagation()} className="relative z-10 inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
       {children}<LinkIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </a>
   ) : children;
@@ -189,10 +189,11 @@ export function StatCard({
   rows?: StatRowItem[];
 }) {
   return (
-    <Card id={id} className={cn("@container/card", id && "scroll-mt-24", onSelect && "cursor-pointer", selected && "ring-2 ring-foreground")}
-      onClick={onSelect} role={onSelect ? "button" : undefined} tabIndex={onSelect ? 0 : undefined}
-      aria-pressed={onSelect ? selected : undefined}
-      onKeyDown={onSelect ? (event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect(); } } : undefined}>
+    <Card id={id} className={cn("@container/card relative", id && "scroll-mt-24", onSelect && "cursor-pointer", selected && "ring-2 ring-foreground")}
+      onClick={onSelect}>
+      {onSelect && <button type="button" aria-label={`Show ${typeof label === "string" ? label : "spending"}`}
+        aria-pressed={selected} className="absolute inset-0 rounded-2xl border-0 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring" />}
+
       <CardHeader>
         <CardDescription><CardHeadingLink id={id}>{label}</CardHeadingLink></CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums @[16rem]/card:text-3xl">
