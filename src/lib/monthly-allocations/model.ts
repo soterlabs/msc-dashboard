@@ -1,9 +1,15 @@
 import { Decimal } from "decimal.js";
 import { decimal, usd } from "../daily-revenue/decimal.ts";
-import { DAILY_PRIMES, isDailyPrime, type DailyPrime } from "../daily-revenue/types.ts";
+import { isDailyPrime, type DailyPrime } from "../daily-revenue/types.ts";
 
 /** First month with published monthly allocation analytics. */
 export const FIRST_YIELD_MONTH = "2026-09";
+/** Primes with allocation venues. Keel and Skybase have none, so settlement
+ * never publishes allocation yields for them: not applicable, not missing.
+ * Mirrors PRIMES in settlement-cycle scripts/allocation_yields_job.py; update
+ * both if a prime gains allocations. */
+export const ALLOCATION_PRIMES = ["spark", "grove", "obex", "osero"] as const satisfies readonly DailyPrime[];
+export const hasAllocations = (prime: DailyPrime): boolean => (ALLOCATION_PRIMES as readonly string[]).includes(prime);
 export interface MonthlyAllocation {
   venue_id: string; label: string;
   borrowing_cost_usd: string | null; borrowing_cost_status: string;
@@ -49,7 +55,7 @@ export async function newestPublishedMonth(
 ): Promise<string> {
   const candidates = yieldMonthsNewestFirst(now);
   for (const month of candidates) {
-    const reads = await Promise.all(DAILY_PRIMES.map(p => read(p, month)));
+    const reads = await Promise.all(ALLOCATION_PRIMES.map(p => read(p, month)));
     if (reads.some(r => r.data)) return month;
     if (!reads.every(r => r.source === "missing")) return month;
   }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateMonthly, parseMonthlyRoute, yieldMonthsNewestFirst, completedMonths, newestPublishedMonth, percent, costReason, monthlyUsd, overviewYields } from "./model.ts";
+import { validateMonthly, parseMonthlyRoute, yieldMonthsNewestFirst, completedMonths, newestPublishedMonth, percent, costReason, monthlyUsd, overviewYields, ALLOCATION_PRIMES, hasAllocations } from "./model.ts";
 import { createRevenueClient } from "../daily-revenue/api.ts";
 const fixture = (name = "spark-S18") => JSON.parse(readFileSync(`schema/fixtures/monthly-allocations/${name}.json`, "utf8"));
 
@@ -184,4 +184,24 @@ test("bare yields route steps back only when every prime definitely has no publi
   assert.equal(await newestPublishedMonth(reader({ "2026-10": down, "2026-09": published }), NOV), "2026-10");
   // Nothing published at all: the newest completed month (explicit missing state).
   assert.equal(await newestPublishedMonth(reader({}), NOV), "2026-10");
+});
+
+test("Keel and Skybase have no allocation yields and are never read", async () => {
+  assert.deepEqual([...ALLOCATION_PRIMES], ["spark", "grove", "obex", "osero"]);
+  assert.equal(hasAllocations("keel"), false);
+  assert.equal(hasAllocations("skybase"), false);
+  assert.equal(hasAllocations("grove"), true);
+  const asked = new Set<string>();
+  const month = await newestPublishedMonth(async (prime) => {
+    asked.add(prime);
+    return { data: null, source: "missing" };
+  }, new Date("2026-11-23T00:00:00Z"));
+  assert.equal(month, "2026-10");
+  assert.deepEqual([...asked].sort(), ["grove", "obex", "osero", "spark"]);
+});
+
+test("yields page shows not applicable instead of an outage for primes without allocations", () => {
+  const page = readFileSync("src/app/prime-agent-revenues/yields/[[...path]]/page.tsx", "utf8");
+  assert.match(page, /hasAllocations\(p\) \? revenueClient\.monthly\(p, month\) : null/);
+  assert.match(page, /Not applicable/);
 });
