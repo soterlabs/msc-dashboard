@@ -5,7 +5,9 @@ import { isDailyPrime, type DailyPrime } from "../daily-revenue/types.ts";
 /** First month with published monthly allocation analytics. */
 export const FIRST_YIELD_MONTH = "2026-09";
 /** Primes with allocation venues. Keel and Skybase have none, so settlement
- * never publishes allocation yields for them: not applicable, not missing. */
+ * never publishes allocation yields for them: not applicable, not missing.
+ * Mirrors PRIMES in settlement-cycle scripts/allocation_yields_job.py; update
+ * both if a prime gains allocations. */
 export const ALLOCATION_PRIMES = ["spark", "grove", "obex", "osero"] as const satisfies readonly DailyPrime[];
 export const hasAllocations = (prime: DailyPrime): boolean => (ALLOCATION_PRIMES as readonly string[]).includes(prime);
 export interface MonthlyAllocation {
