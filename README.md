@@ -6,6 +6,20 @@ revenues, and payments to primes. Next.js, deployed on Railway.
 - dev — https://dev.settle.soterlabs.com
 - production — https://settle.soterlabs.com
 
+## Access
+
+Every page needs the dashboard password (`DASHBOARD_PASSWORD`); visitors get
+`/login`, which sets a 30-day session cookie. Scripts can send the password with
+Basic auth (`curl -u x:$DASHBOARD_PASSWORD`). In production with no
+`DASHBOARD_PASSWORD` the site answers 503; `pnpm dev` without it is open. Ten
+wrong passwords in ten minutes from one address lock that address out for the
+rest of the window. Rotating the password signs everyone out. See
+`src/proxy.ts` and `src/lib/login-gate.ts`.
+
+settle-api requires a token on every route but `/healthz`: set
+`SETTLE_API_TOKEN` (server-side only) and every read sends it as
+`Authorization: Bearer`.
+
 ## Refresh and build are separate
 
 This is the thing to understand before changing anything here.
@@ -370,7 +384,7 @@ snapshots or allocation membership remain gaps; the code never differences
 across a missing day, forward-fills, or sums MTD endpoints. A six-prime total is
 shown only at a cutoff where all six prime aggregates are complete.
 
-The source is the public settle-api (`SETTLE_API_URL`, with the same
+The source is settle-api (`SETTLE_API_URL`, with `SETTLE_API_TOKEN`, with the same
 `NEXT_PUBLIC_SETTLE_API_URL` fallback as buybacks). The pipeline runs daily at
 20:17 UTC through the prior completed day. Being behind yesterday before that
 run or while official reference rates are pending is distinct from a failed

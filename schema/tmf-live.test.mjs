@@ -81,6 +81,23 @@ test("tmf api: a thrown fetch returns null rather than propagating", async () =>
   assert.equal(result, null);
 });
 
+test("tmf api: every settle-api read sends SETTLE_API_TOKEN", async () => {
+  const seen = [];
+  process.env.SETTLE_API_TOKEN = "tok";
+  try {
+    await withFetch(async (_url, init) => {
+      seen.push(new Headers(init?.headers).get("authorization"));
+      return new Response("down", { status: 503 });
+    }, async () => {
+      await fetchTmf();
+      await fetchTmfKicks(new Date("2026-11-01T00:00:00Z"));
+    });
+  } finally {
+    delete process.env.SETTLE_API_TOKEN;
+  }
+  assert.deepEqual(seen, ["Bearer tok", "Bearer tok"]);
+});
+
 test("tmf api: a non-200 returns null", async () => {
   const result = await withFetch(
     async () => new Response("upstream is down", { status: 503, statusText: "Service Unavailable" }),

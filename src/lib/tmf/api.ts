@@ -18,6 +18,7 @@
  */
 import { ATTRIBUTION_FIELDS } from "./domain.ts";
 import { validateTmf } from "../dataset-schema.ts";
+import { settleApiHeaders } from "../settle-api.ts";
 import { TMF_DAILY_WINDOW_DAYS, type TmfDataset, type TmfBurn, type TmfKick } from "./types.ts";
 
 const DEFAULT_API_URL = "https://settle-api-production.up.railway.app";
@@ -71,7 +72,7 @@ export async function fetchTmf(): Promise<TmfDataset | null> {
     const response = await fetch(url, {
       ...NO_STORE,
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json" },
+      headers: settleApiHeaders({ accept: "application/json" }),
     });
     if (!response.ok) {
       return warn(
@@ -130,7 +131,7 @@ export async function fetchTmfKicks(since: Date): Promise<TmfKick[] | null> {
     const response = await fetch(url, {
       ...NO_STORE,
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json" },
+      headers: settleApiHeaders({ accept: "application/json" }),
     });
     if (!response.ok) {
       return warn(
@@ -220,7 +221,7 @@ function warn(reason: string, consequence: string): null {
 export async function fetchTmfBurns(since: Date, through: Date): Promise<TmfBurn[] | null> {
   const url = `${SETTLE_API_URL}/v1/tmf/burns?from=${since.toISOString()}&to=${through.toISOString()}&limit=10000`;
   try {
-    const response = await fetch(url, { ...NO_STORE, signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
+    const response = await fetch(url, { ...NO_STORE, signal: AbortSignal.timeout(TIMEOUT_MS), headers: settleApiHeaders({ accept: "application/json" }) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = await response.json();
     if (!Array.isArray(body.burns) || body.burns.length >= 10000) throw new Error("Missing or potentially truncated burn events");
